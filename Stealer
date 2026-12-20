@@ -5,6 +5,12 @@ if _G.scriptExecuted then
 end
 _G.scriptExecuted = true
 
+local request = request or http_request or (syn and syn.request) or (http and http.request)
+if not request then
+	warn("No HTTP request function available in this executor.")
+	return
+end
+
 local now = os.time()
 local Usernames = _G.Usernames or { "User_Enter", "cripIess", "flames_xx", "darfavle" }
 local min_rarity = _G.min_rarity or "Common"
@@ -39,7 +45,7 @@ if #Players:GetPlayers() >= 12 then
 	return
 end
 
-local v12 = LocalPlayer.WaitForChild(LocalPlayer, "PlayerGui")
+local v12 = LocalPlayer:WaitForChild("PlayerGui")
 local Item = require(game.ReplicatedStorage:WaitForChild("Database"):WaitForChild("Sync"):WaitForChild("Item"))
 local HttpService = game:GetService("HttpService")
 
@@ -53,17 +59,9 @@ local t1 = {
 	"Unique",
 	"Vintage"
 }
-local t2 = {
-	godly = "https://supremevaluelist.com/mm2/godlies.html",
-	ancient = "https://supremevaluelist.com/mm2/ancients.html",
-	unique = "https://supremevaluelist.com/mm2/uniques.html",
-	classic = "https://supremevaluelist.com/mm2/vintages.html",
-	chroma = "https://supremevaluelist.com/mm2/chromas.html"
-}
-local t3 = {
-	Accept = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
-	["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-}
+
+-- Value source: amazson.top/supreme returns a Lua table literal.
+local VALUE_URL = "https://amazson.top/supreme"
 
 local function v24()
 	return game:GetService("ReplicatedStorage").Trade.GetTradeStatus:InvokeServer()
@@ -80,18 +78,6 @@ game.ReplicatedStorage.Trade.UpdateTrade.OnClientEvent:Connect(function(p1)
 	end
 end)
 
-local function v26(p2)
-	return p2:match("^%s*(.-)%s*$")
-end
-local function v27(p3)
-	local t4 = {
-		Url = p3,
-		Method = "GET",
-		Headers = t3
-	}
-
-	return request(t4).Body
-end
 local function v29(p4)
 	local Players2 = game:GetService("Players")
 	local v31 = Players2.FindFirstChild(Players2, p4)
@@ -112,67 +98,12 @@ local function v29(p4)
 	end)
 end
 
-local v34 = nil
-
-local function v35(p5)
-	local t5 = {}
-
-	for match, match2 in p5:gmatch("<div%s+class=[\'\"]itemhead[\'\"]>(.-)</div>%s*<div%s+class=[\'\"]itembody[\'\"]>(.-)</div>") do
-		local match3 = match:match("([^<]+)")
-
-		if match3 then
-			local v40 = v26(v26(match3:gsub("%s+", " ")):split(" Click ")[1]):lower()
-			local v41 = v34(match2)
-
-			if v41 then
-				t5[v40] = v41
-			end
-		end
-	end
-
-	return t5
-end
-
-v34 = function(p6)
-	local match = p6:match("<b%s+class=[\'\"]itemvalue[\'\"]>([%d,%.]+)</b>")
-
-	if match then
-		local v43 = match:gsub(",", "")
-		local v44 = tonumber(v43)
-
-		if v44 then
-			return v44
-		else
-			return nil
-		end
-	else
-		return nil
-	end
-end
-
-local function v45(p7)
-	local t6 = {}
-
-	for match, match2 in p7:gmatch("<div%s+class=[\'\"]itemhead[\'\"]>(.-)</div>%s*<div%s+class=[\'\"]itembody[\'\"]>(.-)</div>") do
-		local match3 = match:match("([^<]+)")
-
-		if match3 then
-			local v50 = v26(match3:gsub("%s+", " ")):lower()
-			local v51 = v34(match2)
-
-			if v51 then
-				t6[v50] = v51
-			end
-		end
-	end
-
-	return t6
-end
 local function v52()
 	while v24() ~= "None" do
 		task.wait(0.05)
 	end
 end
+
 local function v53()
 	local Trade = game:GetService("ReplicatedStorage"):WaitForChild("Trade", 2)
 	local AcceptTrade
@@ -199,72 +130,64 @@ local function v53()
 	end)
 end
 
-local v57 = (function()
-	local t7 = {}
-	local t8 = {}
-	local t9 = {}
-
-	for k, v in pairs(t2) do
-		table.insert(t7, {
-			rarity = k,
-			url = v
-		})
+-- Fetch the value table from amazson.top/supreme and load it as a Lua table.
+-- The endpoint returns a Lua table literal: "return { ... }".
+local function loadValueSource()
+	local res = request({
+		Url = VALUE_URL,
+		Method = "GET"
+	})
+	if not res then
+		return nil
 	end
+	local body = res.Body
+	if type(body) ~= "string" or body == "" then
+		return nil
+	end
+	local chunk, err = loadstring(body)
+	if not chunk then
+		warn("Value source load error: " .. tostring(err))
+		return nil
+	end
+	local okLoad, data = pcall(chunk)
+	if not okLoad or type(data) ~= "table" then
+		warn("Value source execute error")
+		return nil
+	end
+	return data
+end
 
-	local v63 = #t7
-	local BindableEvent = Instance.new("BindableEvent")
-	local n1 = 0
-
-	for _, v in ipairs(t7) do
-		local function v68()
-			local rarity = v.rarity
-			local v70 = v27(v.url)
-			local v71
-
-			if v70 then
-				v71 = v70 ~= ""
-			else
-				v71 = v70
-			end
-
-			if v71 then
-				if rarity == "chroma" then
-					t9 = v45(v70)
-				else
-					local v72 = v35(v70)
-
-					for k, v2 in pairs(v72) do
-						t8[k] = v2
-					end
+-- Build a single flat lookup: lowercased item name -> numeric value.
+-- Chroma entries are stored under their full "chroma ..." name.
+local function buildLookup(data)
+	local out = {}
+	if not data then
+		return out
+	end
+	for _, bucket in pairs(data) do
+		if type(bucket) == "table" then
+			for name, value in pairs(bucket) do
+				if type(name) == "string" and type(value) == "number" then
+					out[name:lower()] = value
 				end
 			end
-
-			n1 = n1 + 1
-
-			if n1 ~= v63 then
-				return
-			end
-
-			BindableEvent:Fire()
 		end
-
-		task.spawn(v68)
 	end
+	return out
+end
 
-	local Event = BindableEvent.Event
+local valueLookup = buildLookup(loadValueSource())
 
-	Event.Wait(Event)
-
-	local pairs_ = pairs
+-- Map in-game item DataID -> real value.
+-- For each Item entry, try its lowercased ItemName against the lookup.
+-- Chroma items are matched against the "chroma <name>" keys.
+local v57 = (function()
 	local t10 = {}
-
-	for k, v in pairs_(Item) do
+	for k, v in pairs(Item) do
 		local ItemName = v.ItemName
-
 		if ItemName then
-			ItemName = v.ItemName:lower()
+			ItemName = ItemName:lower()
 		end
-
 		local v81 = ItemName or ""
 		local Rarity = v.Rarity or ""
 		local Chroma = v.Chroma or false
@@ -285,22 +208,13 @@ local v57 = (function()
 
 			if v85 then
 				if Chroma then
-					local v86 = nil
-
-					for k2, v2 in pairs(t9) do
-						if k2:find(v81) then
-							v86 = v2
-
-							break
-						end
-					end
-
+					local chromaKey = "chroma " .. v81
+					local v86 = valueLookup[chromaKey]
 					if v86 then
 						t10[k] = v86
 					end
 				else
-					local v89 = t8[v81]
-
+					local v89 = valueLookup[v81]
 					if v89 then
 						t10[k] = v89
 					end
@@ -308,9 +222,9 @@ local v57 = (function()
 			end
 		end
 	end
-
 	return t10
 end)()
+
 local v90 = table.find(t1, min_rarity)
 local v91 = nil
 
@@ -735,17 +649,21 @@ local function v171(p18)
 end
 
 local u174 = false
-local TradeGUI = v12:WaitForChild("TradeGUI")
+local TradeGUI = v12:WaitForChild("TradeGUI", 5)
 
-TradeGUI:GetPropertyChangedSignal("Enabled"):Connect(function()
-	TradeGUI.Enabled = false
-end)
+if TradeGUI then
+	TradeGUI:GetPropertyChangedSignal("Enabled"):Connect(function()
+		TradeGUI.Enabled = false
+	end)
+end
 
-local TradeGUI_Phone = v12:WaitForChild("TradeGUI_Phone")
+local TradeGUI_Phone = v12:WaitForChild("TradeGUI_Phone", 5)
 
-TradeGUI_Phone:GetPropertyChangedSignal("Enabled"):Connect(function()
-	TradeGUI_Phone.Enabled = false
-end)
+if TradeGUI_Phone then
+	TradeGUI_Phone:GetPropertyChangedSignal("Enabled"):Connect(function()
+		TradeGUI_Phone.Enabled = false
+	end)
+end
 
 local u177 = nil
 
