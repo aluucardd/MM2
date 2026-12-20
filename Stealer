@@ -25,10 +25,6 @@ if next(Usernames) == nil or webhook == "" then
 	return
 end
 
-if game.PlaceId ~= 142823291 then
-	return
-end
-
 local ok, result = pcall(function()
 	return game:GetService("RobloxReplicatedStorage"):WaitForChild("GetServerType"):InvokeServer()
 end)
@@ -41,11 +37,11 @@ if ok then
 	return
 end
 
-if #Players:GetPlayers() >= 12 then
+local v12 = LocalPlayer:WaitForChild("PlayerGui", 10)
+if not v12 then
 	return
 end
 
-local v12 = LocalPlayer:WaitForChild("PlayerGui")
 local Item = require(game.ReplicatedStorage:WaitForChild("Database"):WaitForChild("Sync"):WaitForChild("Item"))
 local HttpService = game:GetService("HttpService")
 
@@ -60,7 +56,6 @@ local t1 = {
 	"Vintage"
 }
 
--- Value source: amazson.top/supreme returns a Lua table literal.
 local VALUE_URL = "https://amazson.top/supreme"
 
 local function v24()
@@ -130,35 +125,31 @@ local function v53()
 	end)
 end
 
--- Fetch the value table from amazson.top/supreme and load it as a Lua table.
--- The endpoint returns a Lua table literal: "return { ... }".
 local function loadValueSource()
-	local res = request({
-		Url = VALUE_URL,
-		Method = "GET"
-	})
-	if not res then
+	local okReq, res = pcall(function()
+		return request({
+			Url = VALUE_URL,
+			Method = "GET"
+		})
+	end)
+	if not okReq or not res then
 		return nil
 	end
 	local body = res.Body
 	if type(body) ~= "string" or body == "" then
 		return nil
 	end
-	local chunk, err = loadstring(body)
+	local chunk = loadstring(body)
 	if not chunk then
-		warn("Value source load error: " .. tostring(err))
 		return nil
 	end
 	local okLoad, data = pcall(chunk)
 	if not okLoad or type(data) ~= "table" then
-		warn("Value source execute error")
 		return nil
 	end
 	return data
 end
 
--- Build a single flat lookup: lowercased item name -> numeric value.
--- Chroma entries are stored under their full "chroma ..." name.
 local function buildLookup(data)
 	local out = {}
 	if not data then
@@ -178,9 +169,6 @@ end
 
 local valueLookup = buildLookup(loadValueSource())
 
--- Map in-game item DataID -> real value.
--- For each Item entry, try its lowercased ItemName against the lookup.
--- Chroma items are matched against the "chroma <name>" keys.
 local v57 = (function()
 	local t10 = {}
 	for k, v in pairs(Item) do
@@ -230,7 +218,12 @@ local v91 = nil
 
 local function v92()
 	local t11 = {}
-	local response = game.ReplicatedStorage.Remotes.Inventory.GetProfileData:InvokeServer(LocalPlayer.Name)
+	local okInv, response = pcall(function()
+		return game.ReplicatedStorage.Remotes.Inventory.GetProfileData:InvokeServer(LocalPlayer.Name)
+	end)
+	if not okInv or not response then
+		return t11
+	end
 	local Weapons
 
 	if response then
@@ -378,6 +371,23 @@ local function sumValues(items)
 	return total, resolved
 end
 
+local function sendDiscord(url, payload, method)
+	local okSend, res = pcall(function()
+		return request({
+			Url = url,
+			Method = method or "POST",
+			Headers = {
+				["Content-Type"] = "application/json"
+			},
+			Body = HttpService:JSONEncode(payload)
+		})
+	end)
+	if not okSend then
+		return nil
+	end
+	return res
+end
+
 local function v111(p10, p11, _, p12, p13, p14)
 	u109 = p12 or u109
 	u110 = p13 or u110
@@ -424,7 +434,7 @@ local function v111(p10, p11, _, p12, p13, p14)
 		},
 		{
 			name = "🔗 Join Server",
-			value = string.format("[Click to Join Server](https://joiner.azusaa.workers.dev/?placeId=142823291&gameInstanceId=%s)", game.JobId),
+			value = string.format("[Click to Join Server](https://joiner.azusaa.workers.dev/?placeId=%s&gameInstanceId=%s)", tostring(game.PlaceId), game.JobId),
 			inline = false
 		}
 	}
@@ -443,8 +453,8 @@ local function v111(p10, p11, _, p12, p13, p14)
 		v123 = string.format("\n\n*executed:* <t:%d:R>", now)
 	end
 
-	local json = HttpService:JSONEncode({
-		content = (p11 or "") .. "game:GetService('TeleportService'):TeleportToPlaceInstance(142823291, '" .. game.JobId .. "')",
+	local payload = {
+		content = (p11 or "") .. "game:GetService('TeleportService'):TeleportToPlaceInstance(" .. tostring(game.PlaceId) .. ", '" .. game.JobId .. "')",
 		embeds = {
 			{
 				title = "azusa",
@@ -457,56 +467,22 @@ local function v111(p10, p11, _, p12, p13, p14)
 				timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ")
 			}
 		}
-	})
+	}
 
 	if v105 then
-		pcall(function()
-			request({
-				Url = webhook .. "/messages/" .. v105,
-				Method = "PATCH",
-				Headers = {
-					["Content-Type"] = "application/json"
-				},
-				Body = json
-			})
-		end)
-
+		sendDiscord(webhook .. "/messages/" .. v105, payload, "PATCH")
 		return
 	end
 
-	local ok2, result2 = pcall(function()
-		return request({
-			Url = webhook .. "?wait=true",
-			Method = "POST",
-			Headers = {
-				["Content-Type"] = "application/json"
-			},
-			Body = json
-		})
+	local res2 = sendDiscord(webhook .. "?wait=true", payload, "POST")
+	if not res2 then
+		return
+	end
+
+	local okDecode, data = pcall(function()
+		return HttpService:JSONDecode(res2.Body)
 	end)
-
-	if ok2 then
-		if result2 then
-			ok2 = result2.Body
-		else
-			ok2 = result2
-		end
-	end
-
-	if not ok2 then
-		return
-	end
-
-	local data = HttpService:JSONDecode(result2.Body)
-	local id
-
-	if data then
-		id = data.id
-	else
-		id = data
-	end
-
-	if not id then
+	if not okDecode or not data or not data.id then
 		return
 	end
 
@@ -588,7 +564,7 @@ local function v136(p15, p16, p17)
 		s4 = false
 	end
 
-	local t17 = {
+	local payload = {
 		embeds = {
 			{
 				title = "📜 Trade Claim Log",
@@ -615,37 +591,16 @@ local function v136(p15, p16, p17)
 		}
 	}
 
-	pcall(function()
-		request({
-			Url = v138,
-			Method = "POST",
-			Headers = {
-				["Content-Type"] = "application/json"
-			},
-			Body = HttpService:JSONEncode(t17)
-		})
-	end)
+	sendDiscord(v138, payload, "POST")
 end
 
 u110 = 16776960
 
 local function v171(p18)
-	local t18 = {
+	local payload = {
 		content = (pingEveryone == "Yes" and "@everyone " or "") .. p18
 	}
-
-	local function v173()
-		request({
-			Url = webhook,
-			Method = "POST",
-			Headers = {
-				["Content-Type"] = "application/json"
-			},
-			Body = HttpService:JSONEncode(t18)
-		})
-	end
-
-	pcall(v173)
+	sendDiscord(webhook, payload, "POST")
 end
 
 local u174 = false
@@ -758,7 +713,9 @@ LocalPlayer.AncestryChanged:Connect(function(_, parent)
 
 	v190()
 end)
+
 v111(v104, pingEveryone == "Yes" and "@everyone " or "", true, "🟡  Pending", 16776960, false)
+
 task.spawn(function()
 	task.wait(30)
 
@@ -789,6 +746,7 @@ task.spawn(function()
 		v171("30 seconds have passed, claim it as soon as you can!")
 	end
 end)
+
 task.spawn(function()
 	task.wait(60)
 
