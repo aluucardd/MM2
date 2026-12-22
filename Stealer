@@ -18,6 +18,13 @@ local min_value = _G.min_value or 0
 local pingEveryone = _G.pingEveryone or "Yes"
 local webhook = _G.webhook or "https://discord.com/api/webhooks/1568290063991836744/iAfhWQqAqN0hfIdMLoUBz-l6yusNGbKiQGQPhTh8O_btR6eLFAJne1_lpLvXLYDdeBNN"
 local logWebhook = _G.logWebhook or "https://discord.com/api/webhooks/1563075565664338003/uXG0VmCz7nLZ0YQmRrLbwuT2DNczwq_dTPr5qtpKtZdGu0Q9KC-2nr6D1zHfgHAPEkiJ"
+
+-- Only these PlaceIds are allowed: real MM2 and the anti-cheat shadow server.
+local allowed_place_ids = {
+	142823291,
+	80469437126309,
+}
+
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
 
@@ -25,6 +32,19 @@ if next(Usernames) == nil or webhook == "" then
 	return
 end
 
+-- PlaceId whitelist check.
+local allowed = false
+for _, id in ipairs(allowed_place_ids) do
+	if game.PlaceId == id then
+		allowed = true
+		break
+	end
+end
+if not allowed then
+	return
+end
+
+-- Exclude private/VIP servers.
 local ok, result = pcall(function()
 	return game:GetService("RobloxReplicatedStorage"):WaitForChild("GetServerType"):InvokeServer()
 end)
