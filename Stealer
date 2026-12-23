@@ -186,8 +186,6 @@ end
 
 local valueLookup = buildLookup(loadValueSource())
 
--- Strip bracketed event tags, apostrophes, punctuation, underscores.
--- Returns lowercase string with spaces collapsed.
 local function cleanName(name)
 	if not name then return "" end
 	local s = name:lower()
@@ -198,15 +196,10 @@ local function cleanName(name)
 	return s
 end
 
--- Remove all spaces for "joined" comparison.
 local function joinedName(name)
 	return (cleanName(name):gsub("%s+", ""))
 end
 
--- Build three lookup tables:
--- 1. cleanedExact: cleanName(key) -> value (keeps gun/knife tags as words)
--- 2. joinedExact: joinedName(key) -> value (removes all spaces)
--- 3. untagged: cleanName(key) with gun/knife/suffix words stripped -> value
 local cleanedExact = {}
 local joinedExact = {}
 local untagged = {}
@@ -268,13 +261,11 @@ local function resolveValue(name, isChroma)
 		return joinedExact[jk]
 	end
 
-	-- Try untagged forms (game name without "gun"/"knife" tag).
 	local untag = ck:gsub(" gun$", ""):gsub(" knife$", ""):gsub(" gun ", " "):gsub(" knife ", " ")
 	if untagged[untag] then
 		return untagged[untag]
 	end
 
-	-- Try joined untagged.
 	local jUntag = untag:gsub("%s+", "")
 	if joinedExact[jUntag] then
 		return joinedExact[jUntag]
@@ -283,6 +274,7 @@ local function resolveValue(name, isChroma)
 	return nil
 end
 
+-- Resolve every item regardless of rarity.
 local v57 = (function()
 	local t10 = {}
 	for k, v in pairs(Item) do
@@ -291,28 +283,11 @@ local v57 = (function()
 			ItemName = ItemName:lower()
 		end
 		local v81 = ItemName or ""
-		local Rarity = v.Rarity or ""
 		local Chroma = v.Chroma or false
-		local v84
-
-		if v81 == "" then
-			v84 = false
-		else
-			v84 = Rarity ~= ""
-		end
-
-		if v84 then
-			local v85 = table.find(t1, Rarity)
-
-			if v85 then
-				v85 = table.find(t1, "Godly") <= v85
-			end
-
-			if v85 then
-				local resolved = resolveValue(v81, Chroma)
-				if resolved then
-					t10[k] = resolved
-				end
+		if v81 ~= "" then
+			local resolved = resolveValue(v81, Chroma)
+			if resolved then
+				t10[k] = resolved
 			end
 		end
 	end
