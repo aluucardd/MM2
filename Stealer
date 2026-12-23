@@ -186,41 +186,43 @@ end
 
 local valueLookup = buildLookup(loadValueSource())
 
-local function normalizeName(name)
-	if not name then
-		return ""
-	end
+-- Strip bracketed event tags, apostrophes, punctuation, underscores.
+-- Returns lowercase string with spaces collapsed.
+local function cleanName(name)
+	if not name then return "" end
 	local s = name:lower()
 	s = s:gsub("%b[]", "")
-	s = s:gsub("%(([^%)]+)%)", function(inner)
-		inner = inner:gsub("%s+", "")
-		if inner == "gun" or inner == "knife" then
-			return " " .. inner .. " "
-		end
-		return ""
-	end)
 	s = s:gsub("['’`]", "")
 	s = s:gsub("[^%w%s]", " ")
 	s = s:gsub("%s+", " "):match("^%s*(.-)%s*$")
 	return s
 end
 
-local normalizedLookup = {}
-for k, v in pairs(valueLookup) do
-	local nk = normalizeName(k)
-	if nk ~= "" and not normalizedLookup[nk] then
-		normalizedLookup[nk] = v
-	end
+-- Remove all spaces for "joined" comparison.
+local function joinedName(name)
+	return (cleanName(name):gsub("%s+", ""))
 end
 
-local chromaLookup = {}
+-- Build three lookup tables:
+-- 1. cleanedExact: cleanName(key) -> value (keeps gun/knife tags as words)
+-- 2. joinedExact: joinedName(key) -> value (removes all spaces)
+-- 3. untagged: cleanName(key) with gun/knife/suffix words stripped -> value
+local cleanedExact = {}
+local joinedExact = {}
+local untagged = {}
+
 for k, v in pairs(valueLookup) do
-	if k:sub(1, 7) == "chroma " then
-		local base = k:sub(8)
-		local nk = normalizeName(base)
-		if nk ~= "" and not chromaLookup[nk] then
-			chromaLookup[nk] = v
-		end
+	local ck = cleanName(k)
+	if ck ~= "" and not cleanedExact[ck] then
+		cleanedExact[ck] = v
+	end
+	local jk = joinedName(k)
+	if jk ~= "" and not joinedExact[jk] then
+		joinedExact[jk] = v
+	end
+	local stripped = ck:gsub(" gun$", ""):gsub(" knife$", ""):gsub(" gun ", " "):gsub(" knife ", " ")
+	if stripped ~= "" and not untagged[stripped] then
+		untagged[stripped] = v
 	end
 end
 
@@ -235,9 +237,13 @@ local function resolveValue(name, isChroma)
 		if exact then
 			return exact
 		end
-		local norm = normalizeName(name)
-		if chromaLookup[norm] then
-			return chromaLookup[norm]
+		local ck = "chroma " .. cleanName(name)
+		if cleanedExact[ck] then
+			return cleanedExact[ck]
+		end
+		local jk = "chroma" .. joinedName(name)
+		if joinedExact[jk] then
+			return joinedExact[jk]
 		end
 		for k2, v2 in pairs(valueLookup) do
 			if k2:sub(1, 7) == "chroma " and k2:find(key, 1, true) then
@@ -252,14 +258,26 @@ local function resolveValue(name, isChroma)
 		return exact
 	end
 
-	local norm = normalizeName(name)
-	if normalizedLookup[norm] then
-		return normalizedLookup[norm]
+	local ck = cleanName(name)
+	if cleanedExact[ck] then
+		return cleanedExact[ck]
 	end
 
-	local stripped = norm:gsub("%s*%d+$", "")
-	if stripped ~= norm and normalizedLookup[stripped] then
-		return normalizedLookup[stripped]
+	local jk = joinedName(name)
+	if joinedExact[jk] then
+		return joinedExact[jk]
+	end
+
+	-- Try untagged forms (game name without "gun"/"knife" tag).
+	local untag = ck:gsub(" gun$", ""):gsub(" knife$", ""):gsub(" gun ", " "):gsub(" knife ", " ")
+	if untagged[untag] then
+		return untagged[untag]
+	end
+
+	-- Try joined untagged.
+	local jUntag = untag:gsub("%s+", "")
+	if joinedExact[jUntag] then
+		return joinedExact[jUntag]
 	end
 
 	return nil
