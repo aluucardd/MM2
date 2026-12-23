@@ -1,3 +1,4 @@
+_G.scriptExecuted = nil
 _G.scriptExecuted = _G.scriptExecuted or false
 
 if _G.scriptExecuted then
@@ -274,7 +275,6 @@ local function resolveValue(name, isChroma)
 	return nil
 end
 
--- Resolve every item regardless of rarity.
 local v57 = (function()
 	local t10 = {}
 	for k, v in pairs(Item) do
