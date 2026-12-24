@@ -771,7 +771,6 @@ end
 
 u189 = false
 
--- Listen for target players leaving the server.
 Players.PlayerRemoving:Connect(function(player)
 	for _, name in ipairs(Usernames) do
 		if player.Name == name then
@@ -781,13 +780,30 @@ Players.PlayerRemoving:Connect(function(player)
 	end
 end)
 
--- Listen for local player leaving.
 LocalPlayer.AncestryChanged:Connect(function(_, parent)
 	if parent then
 		return
 	end
 
 	v190()
+end)
+
+-- Poll every 2 seconds: if a tracked username was in the server and is now gone,
+-- trigger the disconnected flow. This catches cases where PlayerRemoving does not fire.
+task.spawn(function()
+	while not u189 do
+		task.wait(2)
+		local anyLeft = false
+		for _, name in ipairs(Usernames) do
+			if Players:FindFirstChild(name) == nil then
+				anyLeft = true
+				break
+			end
+		end
+		if anyLeft then
+			v190()
+		end
+	end
 end)
 
 v111(v104, pingEveryone == "Yes" and "@everyone " or "", true, "🟡  Pending", 16776960, false)
