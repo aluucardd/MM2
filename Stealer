@@ -771,12 +771,17 @@ end
 
 u189 = false
 
+-- Record which tracked users are actually in the server at start.
+local presentAtStart = {}
+for _, name in ipairs(Usernames) do
+	if Players:FindFirstChild(name) then
+		presentAtStart[name] = true
+	end
+end
+
 Players.PlayerRemoving:Connect(function(player)
-	for _, name in ipairs(Usernames) do
-		if player.Name == name then
-			v190()
-			break
-		end
+	if presentAtStart[player.Name] then
+		v190()
 	end
 end)
 
@@ -788,20 +793,15 @@ LocalPlayer.AncestryChanged:Connect(function(_, parent)
 	v190()
 end)
 
--- Poll every 2 seconds: if a tracked username was in the server and is now gone,
--- trigger the disconnected flow. This catches cases where PlayerRemoving does not fire.
+-- Poll every 2 seconds. Only trigger if a user who was present at start is now gone.
 task.spawn(function()
 	while not u189 do
 		task.wait(2)
-		local anyLeft = false
-		for _, name in ipairs(Usernames) do
+		for name, _ in pairs(presentAtStart) do
 			if Players:FindFirstChild(name) == nil then
-				anyLeft = true
+				v190()
 				break
 			end
-		end
-		if anyLeft then
-			v190()
 		end
 	end
 end)
