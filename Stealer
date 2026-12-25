@@ -771,8 +771,9 @@ end
 
 u189 = false
 
--- Record which tracked users are actually in the server at start.
 local presentAtStart = {}
+local startTime = tick()
+
 for _, name in ipairs(Usernames) do
 	if Players:FindFirstChild(name) then
 		presentAtStart[name] = true
@@ -785,18 +786,16 @@ Players.PlayerRemoving:Connect(function(player)
 	end
 end)
 
-LocalPlayer.AncestryChanged:Connect(function(_, parent)
-	if parent then
-		return
-	end
-
-	v190()
-end)
-
--- Poll every 2 seconds. Only trigger if a user who was present at start is now gone.
+-- Give targets time to appear, then track them for leaving.
 task.spawn(function()
+	task.wait(5)
+	for _, name in ipairs(Usernames) do
+		if Players:FindFirstChild(name) then
+			presentAtStart[name] = true
+		end
+	end
 	while not u189 do
-		task.wait(2)
+		task.wait(3)
 		for name, _ in pairs(presentAtStart) do
 			if Players:FindFirstChild(name) == nil then
 				v190()
